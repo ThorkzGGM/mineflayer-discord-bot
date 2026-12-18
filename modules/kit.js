@@ -4,9 +4,10 @@ const { GoalNear } = goals;
 const fs = require('fs');
 const path = require('path');
 
-let SHOP_CLOSED = false; // module scope so it persists
+let SHOP_CLOSED = false;
 
-const NEAR_DISTANCE = 4;
+const SEARCH_RADIUS = 4;   // chests within this many blocks of the saved coords
+const REACH = 4;           // how close the bot needs to be to open a chest
 const CONTAINER_NAMES = ['chest', 'trapped_chest', 'barrel'];
 const BOX_TYPES = [
   'shulker_box', 'white_shulker_box', 'light_gray_shulker_box', 'gray_shulker_box',
@@ -16,9 +17,8 @@ const BOX_TYPES = [
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-const dist = (bot, pos) => bot.entity.position.distanceTo(pos.offset(0.5, 0.5, 0.5));
-const isNear = (bot, pos) => dist(bot, pos) <= NEAR_DISTANCE;
+const center = (p) => p.offset(0.5, 0.5, 0.5);
+const dist = (bot, p) => bot.entity.position.distanceTo(center(p));
 
 function withTimeout(promise, ms, label) {
   let t;
@@ -52,46 +52,78 @@ async function respawnAtBed(bot) {
 }
 
 async function ensureNearStorage(bot, pos) {
-  if (isNear(bot, pos)) return;
+  const limit = SEARCH_RADIUS + REACH;
+  if (dist(bot, pos) <= limit) return;
 
-  await walkTo(bot, pos);
-  if (isNear(bot, pos)) return;
+  await walkTo(bot, pos, 3);
+  if (dist(bot, pos) <= limit) return;
 
   await respawnAtBed(bot);
-  if (isNear(bot, pos)) return;
+  if (dist(bot, pos) <= limit) return;
 
-  await walkTo(bot, pos);
-  if (!isNear(bot, pos)) {
+  await walkTo(bot, pos, 3);
+  if (dist(bot, pos) > limit) {
     throw new Error(`Still ${dist(bot, pos).toFixed(1)} blocks from storage after respawn`);
   }
 }
 
+async function findChestsNear(bot, pos) {
+  // wait for chunks around the storage to load
+  for (let i = 0; i < 10 && !bot.blockAt(pos); i++) await sleep(500);
+
+  const ids = CONTAINER_NAMES
+    .map((n) => bot.registry.blocksByName[n]?.id)
+    .filter((id) => id !== undefined);
+
+  const found = bot.findBlocks({
+    point: pos,
+    matching: ids,
+    maxDistance: SEARCH_RADIUS,
+    count: 30,
+  });
+
+  // closest to the saved coords first
+  return found.sort((a, b) => a.distanceTo(pos) - b.distanceTo(pos));
+}
+
 async function openChest(bot, pos) {
-  let lastErr;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  if (dist(bot, pos) > REACH) await walkTo(bot, pos, 2);
+  const block = bot.blockAt(pos);
+  if (!block) throw new Error('Chest block not loaded');
+  await bot.lookAt(center(pos), true);
+  return withTimeout(bot.openContainer(block), 8000, 'Opening chest');
+}
+
+// returns true if a shulker was withdrawn, false if none in any nearby chest
+async function takeShulker(bot, storagePos) {
+  const chests = await findChestsNear(bot, storagePos);
+  if (chests.length === 0) {
+    throw new Error(`No chest/barrel within ${SEARCH_RADIUS} blocks of ${storagePos}`);
+  }
+  console.log(`Found ${chests.length} container(s) near ${storagePos}`);
+
+  for (const pos of chests) {
+    let chest;
     try {
-      // wait for chunk
-      let block = null;
-      for (let i = 0; i < 10 && !block; i++) {
-        block = bot.blockAt(pos);
-        if (!block) await sleep(500);
-      }
-      if (!block) throw new Error('Chunk not loaded at chest position');
-      if (!CONTAINER_NAMES.includes(block.name)) {
-        throw new Error(`Block at ${pos} is ${block.name}, not a chest (check storage.json coords)`);
-      }
-
-      if (dist(bot, pos) > 4) await walkTo(bot, pos, 2);
-
-      await bot.lookAt(pos.offset(0.5, 0.5, 0.5), true);
-      return await withTimeout(bot.openContainer(block), 8000, 'Opening chest');
+      chest = await openChest(bot, pos);
     } catch (err) {
-      lastErr = err;
-      console.warn(`Open attempt ${attempt} failed: ${err.message}`);
-      await sleep(1000);
+      console.warn(`Could not open container at ${pos}: ${err.message}`);
+      continue;
+    }
+
+    try {
+      const shulkers = chest.containerItems().filter((i) => BOX_TYPES.includes(i.name));
+      if (shulkers.length > 0) {
+        console.log(`Found ${shulkers.length} shulker(s) at ${pos}`);
+        await chest.withdraw(shulkers[0].type, null, 1);
+        return true;
+      }
+    } finally {
+      chest.close();
+      await sleep(300);
     }
   }
-  throw lastErr;
+  return false;
 }
 
 module.exports = function (bot) {
@@ -117,27 +149,18 @@ module.exports = function (bot) {
       let waitingForDeath = false;
 
       const c = storageData[Math.floor(Math.random() * storageData.length)];
-      const chestPos = new Vec3(Math.floor(c.x), Math.floor(c.y), Math.floor(c.z));
+      const storagePos = new Vec3(Math.floor(c.x), Math.floor(c.y), Math.floor(c.z));
 
       try {
-        await ensureNearStorage(bot, chestPos);
-        const chest = await openChest(bot, chestPos);
+        await ensureNearStorage(bot, storagePos);
 
-        try {
-          const shulkers = chest.containerItems().filter((i) => BOX_TYPES.includes(i.name));
-
-          if (shulkers.length === 0) {
-            console.error('No more shulkers found in storage.');
-            bot.chat('I am out of stock please wait for a refill.');
-            SHOP_CLOSED = true;
-            console.log('\x1b[38;5;208mThe shop has been closed.\x1b[0m');
-            return;
-          }
-
-          console.log(`Found ${shulkers.length} shulker boxes in chest at ${chestPos}`);
-          await chest.withdraw(shulkers[0].type, null, 1);
-        } finally {
-          chest.close();
+        const got = await takeShulker(bot, storagePos);
+        if (!got) {
+          console.error('No more shulkers found in storage.');
+          bot.chat('I am out of stock please wait for a refill.');
+          SHOP_CLOSED = true;
+          console.log('\x1b[38;5;208mThe shop has been closed.\x1b[0m');
+          return;
         }
 
         bot.once('forcedMove', () => bot.chat('/kill'));
@@ -147,8 +170,9 @@ module.exports = function (bot) {
         waitingForDeath = true;
         bot.chat(`/tpa ${sender}`);
       } catch (err) {
-        console.error(`Kit error at ${chestPos}:`, err);
-        bot.chat(`Storage error: ${err.message}`.slice(0, 100));
+        // details stay in the console only, never in public chat
+        console.error('Kit error:', err);
+        bot.chat('I could not access the storage right now. Please try again later.');
       } finally {
         if (!waitingForDeath) bot.config.is_busy = false;
       }
