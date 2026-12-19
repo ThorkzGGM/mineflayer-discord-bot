@@ -9,20 +9,16 @@ const http = require('node:http');
 const path = require('node:path');
 const wrapCommand = require('./utils/wrapCommand.js');
 const createAutoAuth = require('./utils/autoAuth.js');
-const attachAutoWake = require('./utils/autoWake.js');
-const createReconnectBackoff = require('./utils/reconnectBackoff.js');
 const createDashboardHandler = require('./utils/dashboardServer.js');
 const createDashboardMovement = require('./utils/dashboardMovement.js');
 const createChatHistory = require('./utils/chatHistory.js');
 const interactWithBlock = require('./utils/interactWithBlock.js');
-const createMinecraftLifecycle = require('./utils/minecraftLifecycle.js');
 
-let bot;
-let minecraftLifecycle;
+let bot = null;
+let enabled = true;          // dashboard enable/disable state
 let dashboardCommands = {};
 const chatHistory = createChatHistory(200);
-const dashboardMovement = createDashboardMovement(() => minecraftLifecycle?.getBot());
-const getNextReconnectDelay = createReconnectBackoff();
+const dashboardMovement = createDashboardMovement(() => bot);
 
 const {
   username,
@@ -63,7 +59,6 @@ if (!webhook) {
 const attachAutoAuth = createAutoAuth({ password: minecraftPassword });
 
 function initialize() {
-  let connectedAt = null;
   bot = mineflayer.createBot({
     username,
     host,
@@ -84,9 +79,9 @@ function initialize() {
   };
 
   const clearAuthTimers = attachAutoAuth(bot);
+
   bot.once('login', () => {
-    connectedAt = Date.now();
-    bot.connectedAt = connectedAt;
+    bot.connectedAt = Date.now();
   });
 
   bot.sendWebhook = sendWebhook;
@@ -96,11 +91,11 @@ function initialize() {
   function sendWebhook(message, sender) {
     if (!bot.config.webhook) return;
 
-    const webhook = new WebhookClient({
+    const webhookClient = new WebhookClient({
       url: bot.config.webhook,
     });
 
-    webhook.send({
+    webhookClient.send({
       content: message,
       username: sender || 'Invalid Name',
       avatarURL: `https://mineskin.eu/armor/bust/${sender || bot.username}/100.png`,
@@ -109,7 +104,6 @@ function initialize() {
 
   let comms = null;
   let announcementTimer;
-  let clearAutoWake = () => {};
 
   bot.once('spawn', () => {
     console.log(
@@ -141,7 +135,6 @@ function initialize() {
 
     comms = commander(bot);
     dashboardCommands = comms.set();
-    clearAutoWake = attachAutoWake(bot);
 
     announcementTimer = setInterval(() => {
       bot.chat(announcementMessage);
@@ -188,14 +181,9 @@ function initialize() {
   bot.on('end', (reason) => {
     dashboardMovement.stop();
     clearInterval(announcementTimer);
-    clearAutoWake();
     clearAuthTimers();
-    const detail = formatMinecraftDiagnostic(reason);
-    if (minecraftLifecycle.isEnabled()) {
-      console.warn(`Minecraft disconnected: ${detail}. Scheduling reconnect.`);
-    } else {
-      console.log(`Minecraft bot disabled from dashboard: ${detail}`);
-    }
+    console.log(`Minecraft disconnected: ${formatMinecraftDiagnostic(reason)}`);
+    bot = null; // clear reference so dashboard knows it's offline
   });
 
   return bot;
@@ -216,74 +204,87 @@ function formatMinecraftDiagnostic(value) {
   return detail.slice(0, 1000);
 }
 
-minecraftLifecycle = createMinecraftLifecycle({
-  connect: initialize,
-  reconnectDelay: (endedBot) => getNextReconnectDelay(endedBot.connectedAt ? Date.now() - endedBot.connectedAt : 0),
-  onReconnectScheduled: (_endedBot, delay) => {
-    console.warn(`Reconnecting in ${delay / 1000}s (maximum backoff 60s).`);
-  },
-  onDisable: () => dashboardMovement.stop(),
-});
-minecraftLifecycle.start();
+// Simple enable/disable (dashboard only) — no reconnect, no backoff, no keep-alive
+function setKitbotEnabled(value) {
+  enabled = Boolean(value);
+
+  if (!enabled) {
+    // Turn off → quit if connected
+    if (bot) {
+      bot.quit('Disabled from dashboard');
+      bot = null;
+    }
+    dashboardMovement.stop();
+    console.log('Minecraft bot disabled from dashboard');
+    return;
+  }
+
+  // Turn on → connect only if not already connected
+  if (!bot) {
+    console.log('Minecraft bot enabled from dashboard — connecting…');
+    initialize();
+  }
+}
+
+// Start enabled by default
+if (enabled) {
+  initialize();
+}
 
 const dashboardHandler = createDashboardHandler({
   password: dashboardPassword,
   secureCookies: process.env.NODE_ENV !== 'development',
   getStatus: () => {
-    const activeBot = minecraftLifecycle.getBot();
     return {
-      enabled: minecraftLifecycle.isEnabled(),
-      connected: Boolean(activeBot?.entity),
-      username: activeBot?.username || username,
-      server: `${host}${activeBot?.game?.dimension ? ` (${activeBot.game.dimension})` : ''}`,
-      health: activeBot?.entity && Number.isFinite(activeBot.health) ? activeBot.health : null,
-      players: activeBot?.players ? Object.keys(activeBot.players).length : 0,
-      busy: Boolean(activeBot?.config?.is_busy),
-      guarding: Boolean(activeBot?.config?.guarding),
-      guardSize: activeBot?.config?.guard_size ?? 10,
+      enabled,
+      connected: Boolean(bot?.entity),
+      username: bot?.username || username,
+      server: `\( {host} \){bot?.game?.dimension ? ` (${bot.game.dimension})` : ''}`,
+      health: bot?.entity && Number.isFinite(bot.health) ? bot.health : null,
+      players: bot?.players ? Object.keys(bot.players).length : 0,
+      busy: Boolean(bot?.config?.is_busy),
+      guarding: Boolean(bot?.config?.guarding),
+      guardSize: bot?.config?.guard_size ?? 10,
       silent: silentMode,
     };
   },
   actions: {
     say: (message) => {
-      const activeBot = minecraftLifecycle.getBot();
-      if (!activeBot?.entity) {
+      if (!bot?.entity) {
         throw Object.assign(new Error('The Minecraft bot is not connected.'), { statusCode: 503 });
       }
-      if (!activeBot.config.can_send_messages) {
+      if (!bot.config.can_send_messages) {
         throw Object.assign(new Error('Disable silent mode before sending a message.'), { statusCode: 409 });
       }
-      if (!activeBot.config.can_run_commands && message.startsWith('/')) {
+      if (!bot.config.can_run_commands && message.startsWith('/')) {
         throw Object.assign(new Error('Minecraft commands are disabled.'), { statusCode: 403 });
       }
-      activeBot.chat(message);
+      bot.chat(message);
     },
-    setSilent: (enabled) => {
-      silentMode = enabled;
-      const activeBot = minecraftLifecycle.getBot();
-      if (activeBot) {
-        activeBot.config.can_send_messages = !enabled;
+    setSilent: (enabledSilent) => {
+      silentMode = enabledSilent;
+      if (bot) {
+        bot.config.can_send_messages = !enabledSilent;
       }
     },
-    setGuard: (enabled, size = 10) => {
-      const activeBot = minecraftLifecycle.getBot();
-      if (!activeBot?.entity || !dashboardCommands.guard) {
+    setGuard: (enabledGuard, size = 10) => {
+      if (!bot?.entity || !dashboardCommands.guard) {
         throw Object.assign(new Error('The Minecraft bot is not connected.'), { statusCode: 503 });
       }
-      if (enabled && activeBot.config.guarding && activeBot.config.guard_size !== size) {
-        dashboardCommands.guard.execute(activeBot, 'dashboard', ['off']);
-      } else if (enabled === activeBot.config.guarding) {
+      if (enabledGuard && bot.config.guarding && bot.config.guard_size !== size) {
+        dashboardCommands.guard.execute(bot, 'dashboard', ['off']);
+      } else if (enabledGuard === bot.config.guarding) {
         return;
       }
-      dashboardCommands.guard.execute(activeBot, 'dashboard', [enabled ? 'on' : 'off', String(size)]);
+      dashboardCommands.guard.execute(bot, 'dashboard', [enabledGuard ? 'on' : 'off', String(size)]);
     },
     getChatLog: () => chatHistory.getAll(),
     move: (direction) => {
       dashboardMovement.move(direction);
     },
     stopMovement: () => dashboardMovement.stop(),
-    interact: () => interactWithBlock(minecraftLifecycle.getBot()),
-    setKitbotEnabled: (enabled) => minecraftLifecycle.setEnabled(enabled),
+    interact: () => interactWithBlock(bot),
+    setKitbotEnabled,   // ← dashboard enable/disable (kept)
   },
 });
 
