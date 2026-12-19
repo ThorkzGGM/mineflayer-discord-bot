@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const path = require('node:path');
 const kitsCommand = require('../modules/kits.js');
+const { readStorageKits } = require('./storageKits.js');
 
 test('privately messages the available kits to the requester', () => {
   const messages = [];
@@ -11,5 +13,8 @@ test('privately messages the available kits to the requester', () => {
 
   kitsCommand().execute(bot, 'Player');
 
-  assert.deepEqual(messages, ['/msg Player Kits: Default. Request one with !kit <name>.']);
+  const expectedKits = readStorageKits(path.resolve(__dirname, '../data/storage.json'))
+    .map((kit) => kit.name)
+    .join(', ');
+  assert.deepEqual(messages, [`/msg Player Kits: ${expectedKits}. Request one with !kit <name>.`]);
 });
