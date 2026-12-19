@@ -1,4 +1,4 @@
-function isWithinWalkRange(currentPosition, storagePosition, maximumDistance = 25555) {
+function isWithinWalkRange(currentPosition, storagePosition, maximumDistance = 25555555) {
   const distance = Math.hypot(
     currentPosition.x - storagePosition.x,
     currentPosition.y - storagePosition.y,
