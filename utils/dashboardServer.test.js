@@ -10,9 +10,15 @@ async function createServer() {
     secureCookies: false,
     getStatus: () => ({ connected: true, username: 'TestBot' }),
     actions: {
+      getChatLog: () => [
+        { sender: 'Player', message: '<hello>', direction: 'incoming', timestamp: '2026-01-01T00:00:00.000Z' },
+      ],
       say: (message) => calls.push(['say', message]),
       setSilent: (enabled) => calls.push(['silent', enabled]),
       setGuard: (enabled, size) => calls.push(['guard', enabled, size]),
+      move: (direction) => calls.push(['move', direction]),
+      stopMovement: () => calls.push(['stop']),
+      interact: async () => calls.push(['interact']),
     },
   });
   const server = http.createServer(handler);
@@ -63,6 +69,11 @@ test('requires a password and protects dashboard status and actions', async (t) 
   });
   assert.deepEqual(await statusResponse.json(), { connected: true, username: 'TestBot' });
 
+  const chatResponse = await fetch(`${server.baseUrl}/api/dashboard/chat`, {
+    headers: { Cookie: cookie },
+  });
+  assert.deepEqual((await chatResponse.json()).messages[0].message, '<hello>');
+
   const messageResponse = await fetch(`${server.baseUrl}/api/dashboard/actions/say`, {
     method: 'POST',
     headers: { Cookie: cookie, 'Content-Type': 'application/json' },
@@ -82,10 +93,37 @@ test('requires a password and protects dashboard status and actions', async (t) 
     body: JSON.stringify({ enabled: true }),
   });
   assert.equal(silentResponse.status, 200);
+  const moveResponse = await fetch(`${server.baseUrl}/api/dashboard/actions/move`, {
+    method: 'POST',
+    headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ direction: 'forward' }),
+  });
+  assert.equal(moveResponse.status, 200);
+  const invalidMove = await fetch(`${server.baseUrl}/api/dashboard/actions/move`, {
+    method: 'POST',
+    headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ direction: 'teleport' }),
+  });
+  assert.equal(invalidMove.status, 400);
+  const interactResponse = await fetch(`${server.baseUrl}/api/dashboard/actions/interact`, {
+    method: 'POST',
+    headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(interactResponse.status, 200);
+  const stopResponse = await fetch(`${server.baseUrl}/api/dashboard/actions/stop`, {
+    method: 'POST',
+    headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  assert.equal(stopResponse.status, 200);
   assert.deepEqual(server.calls, [
     ['say', 'Hello server!'],
     ['guard', true, 15],
     ['silent', true],
+    ['move', 'forward'],
+    ['interact'],
+    ['stop'],
   ]);
 });
 

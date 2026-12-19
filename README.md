@@ -36,7 +36,9 @@ Control your bot using Discord slash commands or in-game commands.
 
    On Render, deploy this repository as a Blueprint using `render.yaml`. It runs as a web service on port `10000`; `/health` is used for health checks. Set the secret values when Render prompts for them.
 
-   Open `https://<your-render-service>.onrender.com/dashboard` to manage the bot. Set `DASHBOARD_PASSWORD` as a secret in Render's Environment settings (and in your local environment for local use). The dashboard provides bot status, chat, guard, and silent-mode controls; its APIs require a password login. Use a long, unique password rather than a short or reused value.
+   Open `https://<your-render-service>.onrender.com/dashboard` to manage the bot. Set `DASHBOARD_PASSWORD` as a secret in Render's Environment settings (and in your local environment for local use). The dashboard provides status, chat, a 200-message in-memory log, guard/silent controls, one-second movement inputs, and interaction with the nearest visible block within four blocks. Use a long, unique password rather than a short or reused value.
+
+   Movement and block interaction are disabled while the bot is busy, pathfinding, or guarding. Movement buttons apply a one-second control pulse; use Stop to cancel an active pulse.
 
    The default Minecraft settings connect `ColdEmpire` to `jonarchy.com` using offline authentication and Minecraft's default port (25565). Set `MINECRAFT_PASSWORD` (or `minecraftPassword` in local `settings.json`) to the server account password. The automatic auth module starts when the Minecraft connection is accepted, before waiting for a world spawn: it sends `/register <password> <password>` once per process, then `/login <password>`. A login prompt sends `/login` directly. Keep this secret out of source control.
 

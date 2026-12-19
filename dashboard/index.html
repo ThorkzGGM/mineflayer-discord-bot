@@ -47,6 +47,32 @@
         </div>
 
         <div class="control-grid">
+          <section class="panel chat-log-panel">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">RECENT ACTIVITY</p>
+                <h2>Chat log</h2>
+              </div>
+              <span class="muted">Latest 200 messages</span>
+            </div>
+            <ol id="chat-log" class="chat-log" aria-live="polite"></ol>
+          </section>
+
+          <section class="panel">
+            <p class="eyebrow">MOVEMENT</p>
+            <h2>Move the bot</h2>
+            <div class="movement-pad" aria-label="Movement controls">
+              <button class="button button-muted movement-button" data-direction="forward" type="button">Forward</button>
+              <button class="button button-muted movement-button" data-direction="left" type="button">Left</button>
+              <button class="button button-muted movement-button" data-direction="back" type="button">Back</button>
+              <button class="button button-muted movement-button" data-direction="right" type="button">Right</button>
+              <button class="button button-muted movement-button" data-direction="jump" type="button">Jump</button>
+              <button id="stop-movement" class="button button-danger" type="button">Stop</button>
+            </div>
+            <p class="muted">Each movement input lasts up to one second.</p>
+            <button id="interact-button" class="button button-primary" type="button">Interact with block in view</button>
+          </section>
+
           <section class="panel">
             <p class="eyebrow">CHAT</p>
             <h2>Send a message</h2>

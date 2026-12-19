@@ -169,6 +169,11 @@ function createDashboardHandler({ password, getStatus, actions, secureCookies = 
       return;
     }
 
+    if (url.pathname === '/api/dashboard/chat' && request.method === 'GET') {
+      sendJson(response, 200, { messages: actions.getChatLog() });
+      return;
+    }
+
     if (request.method !== 'POST') {
       sendJson(response, 405, { error: 'Method not allowed.' }, { Allow: 'GET, POST' });
       return;
@@ -206,6 +211,28 @@ function createDashboardHandler({ password, getStatus, actions, secureCookies = 
         return;
       }
       actions.setGuard(body.enabled, body.size);
+      sendJson(response, 200, { ok: true });
+      return;
+    }
+
+    if (url.pathname === '/api/dashboard/actions/move') {
+      if (!['forward', 'back', 'left', 'right', 'jump'].includes(body.direction)) {
+        sendJson(response, 400, { error: 'Choose a valid movement direction.' });
+        return;
+      }
+      actions.move(body.direction);
+      sendJson(response, 200, { ok: true });
+      return;
+    }
+
+    if (url.pathname === '/api/dashboard/actions/stop') {
+      actions.stopMovement();
+      sendJson(response, 200, { ok: true });
+      return;
+    }
+
+    if (url.pathname === '/api/dashboard/actions/interact') {
+      await actions.interact();
       sendJson(response, 200, { ok: true });
       return;
     }

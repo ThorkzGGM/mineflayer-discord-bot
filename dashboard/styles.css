@@ -137,6 +137,57 @@ textarea:focus {
   background: #334155;
 }
 
+.button-danger {
+  background: #991b1b;
+}
+
+.button-danger:hover {
+  background: #7f1d1d;
+}
+
+.chat-log-panel {
+  grid-column: 1 / -1;
+}
+
+.chat-log {
+  display: grid;
+  max-height: 18rem;
+  gap: 0.6rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-log li {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.55rem;
+  background: #0c1525;
+  overflow-wrap: anywhere;
+}
+
+.chat-meta {
+  color: #93c5fd;
+  font-size: 0.72rem;
+}
+
+.chat-text {
+  white-space: pre-wrap;
+}
+
+.movement-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.movement-button:first-child {
+  grid-column: 2;
+}
+
 .status-panel {
   margin-bottom: 1rem;
 }

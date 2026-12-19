@@ -12,9 +12,14 @@ const createAutoAuth = require('./utils/autoAuth.js');
 const attachAutoWake = require('./utils/autoWake.js');
 const createReconnectBackoff = require('./utils/reconnectBackoff.js');
 const createDashboardHandler = require('./utils/dashboardServer.js');
+const createDashboardMovement = require('./utils/dashboardMovement.js');
+const createChatHistory = require('./utils/chatHistory.js');
+const interactWithBlock = require('./utils/interactWithBlock.js');
 
 let bot;
 let dashboardCommands = {};
+const chatHistory = createChatHistory(200);
+const dashboardMovement = createDashboardMovement(() => bot);
 const getNextReconnectDelay = createReconnectBackoff();
 
 const {
@@ -36,6 +41,10 @@ const {
 } = require('./config.js');
 
 let silentMode = !can_send_messages;
+
+function addChatLogEntry(sender, message, direction) {
+  chatHistory.add(sender, message, direction);
+}
 
 if (!token) {
   throw new Error('Set DISCORD_TOKEN before starting the bot.');
@@ -114,6 +123,7 @@ function initialize() {
 
     bot.chat = function (message) {
       if (message.startsWith('/')) {
+        addChatLogEntry(bot.username || username, message, 'outgoing');
         return originalChat(message);
       }
 
@@ -122,6 +132,7 @@ function initialize() {
         return;
       }
 
+      addChatLogEntry(bot.username || username, message, 'outgoing');
       return originalChat(message);
     };
 
@@ -137,6 +148,8 @@ function initialize() {
   const messageSenders = new Map();
 
   bot.on('chat', (username, message) => {
+    addChatLogEntry(username, message, 'incoming');
+
     if (comms) {
       comms.run(username, message);
     }
@@ -170,6 +183,7 @@ function initialize() {
   });
 
   bot.on('end', (reason) => {
+    dashboardMovement.stop();
     clearInterval(announcementTimer);
     clearAutoWake();
     clearAuthTimers();
@@ -246,6 +260,12 @@ const dashboardHandler = createDashboardHandler({
       }
       dashboardCommands.guard.execute(bot, 'dashboard', [enabled ? 'on' : 'off', String(size)]);
     },
+    getChatLog: () => chatHistory.getAll(),
+    move: (direction) => {
+      dashboardMovement.move(direction);
+    },
+    stopMovement: () => dashboardMovement.stop(),
+    interact: () => interactWithBlock(bot),
   },
 });
 

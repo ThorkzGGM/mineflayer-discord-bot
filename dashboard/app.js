@@ -45,6 +45,7 @@ function showDashboard() {
 async function refreshStatus() {
   try {
     const status = await api('/api/dashboard/status');
+    const chat = await api('/api/dashboard/chat');
     document.querySelector('#bot-name').textContent = status.username;
     document.querySelector('#server-address').textContent = status.server;
     document.querySelector('#health-value').textContent = status.health === null ? 'Offline' : `${status.health} / 20`;
@@ -62,9 +63,30 @@ async function refreshStatus() {
       previousGuardState = status.guarding;
     }
     document.querySelector('#last-updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
+    renderChatLog(chat.messages);
   } catch (error) {
     if (dashboardPanel.classList.contains('hidden')) return;
     showNotice(error.message, true);
+  }
+}
+
+function renderChatLog(messages) {
+  const log = document.querySelector('#chat-log');
+  const shouldScroll = log.scrollTop + log.clientHeight >= log.scrollHeight - 24;
+  const entries = messages.map((entry) => {
+    const item = document.createElement('li');
+    const meta = document.createElement('span');
+    const text = document.createElement('span');
+    meta.className = 'chat-meta';
+    meta.textContent = `${new Date(entry.timestamp).toLocaleTimeString()} · ${entry.sender}${entry.direction === 'outgoing' ? ' · bot' : ''}`;
+    text.className = 'chat-text';
+    text.textContent = entry.message;
+    item.append(meta, text);
+    return item;
+  });
+  log.replaceChildren(...entries);
+  if (shouldScroll) {
+    log.scrollTop = log.scrollHeight;
   }
 }
 
@@ -135,6 +157,38 @@ logoutButton.addEventListener('click', async () => {
     showNotice(error.message, true);
   } finally {
     showLogin();
+  }
+});
+
+document.querySelectorAll('.movement-button').forEach((button) => {
+  button.addEventListener('click', async () => {
+    try {
+      await api('/api/dashboard/actions/move', {
+        method: 'POST',
+        body: JSON.stringify({ direction: button.dataset.direction }),
+      });
+      showNotice(`Moving ${button.dataset.direction} for up to one second.`);
+    } catch (error) {
+      showNotice(error.message, true);
+    }
+  });
+});
+
+document.querySelector('#stop-movement').addEventListener('click', async () => {
+  try {
+    await api('/api/dashboard/actions/stop', { method: 'POST', body: '{}' });
+    showNotice('Movement stopped.');
+  } catch (error) {
+    showNotice(error.message, true);
+  }
+});
+
+document.querySelector('#interact-button').addEventListener('click', async () => {
+  try {
+    await api('/api/dashboard/actions/interact', { method: 'POST', body: '{}' });
+    showNotice('Interacted with the block in view.');
+  } catch (error) {
+    showNotice(error.message, true);
   }
 });
 
