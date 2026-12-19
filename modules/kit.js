@@ -3,7 +3,6 @@ const { Vec3 } = require('vec3');
 const { GoalNear } = require('mineflayer-pathfinder').goals;
 const path = require('path');
 const { readStorageKits } = require('../utils/storageKits.js');
-const attachKitDelivery = require('../utils/kitDelivery.js');
 
 /**
  * @param {mineflayer.Bot} bot
@@ -44,16 +43,15 @@ module.exports = function (bot) {
           : null;
 
       if (!selectedKit) {
-  const prefix = bot.config.prefix || '$';
-  bot.chat(
-    `/msg ${sender} \( {kitName ? `Unknown kit " \){kitName}". ` : ''}Use ${prefix}kits to view options and ${prefix}kit <name> to request one.`,
-  );
-  return;
+        const prefix = bot.config.prefix || '$';
+        bot.chat(
+          `/msg ${sender} ${kitName ? `Unknown kit "${kitName}". ` : ''}Use ${prefix}kits to view options and ${prefix}kit <name> to request one.`,
+        );
+        return;
       }
-      
+
       bot.config.is_busy = true;
       let waitingForDeath = false;
-      let cleanupKitDelivery;
 
       const randomIndex = Math.floor(Math.random() * selectedKit.coordinates.length);
       const randomChest = selectedKit.coordinates[randomIndex];
@@ -105,11 +103,16 @@ module.exports = function (bot) {
           chest.close();
         }
 
-        cleanupKitDelivery = attachKitDelivery(bot, sender);
+        bot.once('forcedMove', () => {
+          bot.chat('/kill');
+        });
+
+        bot.once('death', function onDeath() {
+          bot.config.is_busy = false;
+        });
         waitingForDeath = true;
         bot.chat(`/tpa ${sender}`);
       } catch (err) {
-        cleanupKitDelivery?.();
         console.error(`Error reaching or interacting with chest at ${chestPos}:`, err);
         bot.chat('I could not reach or access the storage area. Please try again later.');
       } finally {
