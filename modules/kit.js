@@ -44,13 +44,13 @@ module.exports = function (bot) {
           : null;
 
       if (!selectedKit) {
-        const prefix = bot.config.prefix || '$';
-        bot.chat(
-          `/msg ${sender} \( {kitName ? `Unknown kit " \){kitName}". ` : ''}Use ${prefix}kits to view options and ${prefix}kit <name> to request one.`,
-        );
-        return;
+  const prefix = bot.config.prefix || '$';
+  bot.chat(
+    `/msg ${sender} \( {kitName ? `Unknown kit " \){kitName}". ` : ''}Use ${prefix}kits to view options and ${prefix}kit <name> to request one.`,
+  );
+  return;
       }
-
+      
       bot.config.is_busy = true;
       let waitingForDeath = false;
       let cleanupKitDelivery;
