@@ -40,6 +40,8 @@ Control your bot using Discord slash commands or in-game commands.
 
    If Minecraft kicks or disconnects the bot, Render logs include the sanitized reason. Reconnect attempts use exponential backoff from 5 to 60 seconds and reset after a stable connection, preventing rapid reconnect loops while preserving recovery.
 
+   While idle, the bot briefly jumps once a minute to avoid inactivity kicks. It does not do this while busy, pathfinding, or guarding. This does not prevent Render's free instance from spinning down; keeping a Render service always on requires a paid plan.
+
    Required Discord secrets: `DISCORD_TOKEN` and `DISCORD_CLIENT_ID`. `DISCORD_WEBHOOK_URL` is optional; without it, Minecraft chat relay to Discord is disabled. Optional variables also include `MINECRAFT_VERSION` (Mineflayer auto-detects when omitted), `MINECRAFT_MANAGERS` (comma-separated names), and `COMMAND_PREFIX`.
 
    The Discord bot only uses slash commands and requires the standard `Guilds` intent. It does not need the privileged `Message Content` intent enabled in the Discord Developer Portal.
@@ -76,6 +78,7 @@ Control your bot using Discord slash commands or in-game commands.
 
 - The bot has a [delivery command](modules/kit.js) used in mostly anarchy server. Use `!kits` (or your configured command prefix followed by `kits`) to receive the available kit names in a private message, then request one with `!kit <name>`.
 - Configure each kit name and its storage chest coordinates in [data/storage.json](data/storage.json). A kit can have multiple chest positions; the bot chooses one at random.
+- If the requester does not accept the teleport request within 40 seconds, the delivery is cancelled. After teleporting, the bot waits for a nearby player before killing itself to finish the delivery.
 - You must make sure the bot has a bed near the chests so it can access them once it spawns.
 
   ```json

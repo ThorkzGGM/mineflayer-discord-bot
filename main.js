@@ -9,6 +9,7 @@ const http = require('node:http');
 const path = require('node:path');
 const wrapCommand = require('./utils/wrapCommand.js');
 const createAutoAuth = require('./utils/autoAuth.js');
+const attachAutoWake = require('./utils/autoWake.js');
 const createReconnectBackoff = require('./utils/reconnectBackoff.js');
 
 let bot;
@@ -86,6 +87,7 @@ function initialize() {
 
   let comms = null;
   let announcementTimer;
+  let clearAutoWake = () => {};
 
   bot.once('spawn', () => {
     console.log(
@@ -115,6 +117,7 @@ function initialize() {
 
     comms = commander(bot);
     comms.set();
+    clearAutoWake = attachAutoWake(bot);
 
     announcementTimer = setInterval(() => {
       bot.chat(announcementMessage);
@@ -158,6 +161,7 @@ function initialize() {
 
   bot.on('end', (reason) => {
     clearInterval(announcementTimer);
+    clearAutoWake();
     clearAuthTimers();
     const detail = formatMinecraftDiagnostic(reason);
     const connectionDuration = connectedAt === null ? 0 : Date.now() - connectedAt;
