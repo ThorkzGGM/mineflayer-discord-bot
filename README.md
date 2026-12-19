@@ -82,6 +82,7 @@ Control your bot using Discord slash commands or in-game commands.
 
 - The bot has a [delivery command](modules/kit.js) used in mostly anarchy server. Use `!kits` (or your configured command prefix followed by `kits`) to receive the available kit names in a private message, then request one with `!kit <name>`.
 - Configure each kit name and its storage chest coordinates in [data/storage.json](data/storage.json). A kit can have multiple chest positions; the bot chooses one at random.
+- The bot walks to the selected chest when it is within 255 blocks, then gets within one block so it can access the container. Teleporting is not supported.
 - If the requester does not accept the teleport request within 40 seconds, the delivery is cancelled. After teleporting, the bot waits for a nearby player before killing itself to finish the delivery.
 - You must make sure the bot has a bed near the chests so it can access them once it spawns.
 

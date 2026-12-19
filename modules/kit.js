@@ -4,6 +4,9 @@ const { GoalNear } = require('mineflayer-pathfinder').goals;
 const path = require('path');
 const { readStorageKits } = require('../utils/storageKits.js');
 const attachKitDelivery = require('../utils/kitDelivery.js');
+const isWithinWalkRange = require('../utils/storagePath.js');
+
+const MAX_STORAGE_WALK_DISTANCE = 255;
 
 /**
  * @param {mineflayer.Bot} bot
@@ -60,6 +63,11 @@ module.exports = function (bot) {
       const chestPos = new Vec3(randomChest.x, randomChest.y, randomChest.z);
 
       try {
+        if (!isWithinWalkRange(bot.entity.position, chestPos, MAX_STORAGE_WALK_DISTANCE)) {
+          bot.chat(`/msg ${sender} Storage is more than ${MAX_STORAGE_WALK_DISTANCE} blocks away. I can only walk to storage within that distance.`);
+          return;
+        }
+
         await bot.pathfinder.goto(new GoalNear(chestPos.x, chestPos.y, chestPos.z, 1));
 
         const chestBlock = bot.blockAt(chestPos);
