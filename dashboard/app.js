@@ -55,6 +55,7 @@ async function refreshStatus() {
     connection.textContent = status.connected ? 'Connected' : 'Disconnected';
     connection.classList.toggle('status-online', status.connected);
     connection.classList.toggle('status-offline', !status.connected);
+    document.querySelector('#kitbot-toggle').checked = status.enabled;
     document.querySelector('#silent-toggle').checked = status.silent;
     const guardToggle = document.querySelector('#guard-toggle');
     guardToggle.checked = status.guarding;
@@ -69,6 +70,24 @@ async function refreshStatus() {
     showNotice(error.message, true);
   }
 }
+
+document.querySelector('#kitbot-toggle').addEventListener('change', async (event) => {
+  const enabled = event.target.checked;
+  event.target.disabled = true;
+  try {
+    await api('/api/dashboard/actions/kitbot', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    });
+    showNotice(enabled ? 'Kitbot reconnecting…' : 'Kitbot disconnecting…');
+    refreshStatus();
+  } catch (error) {
+    event.target.checked = !enabled;
+    showNotice(error.message, true);
+  } finally {
+    event.target.disabled = false;
+  }
+});
 
 function renderChatLog(messages) {
   const log = document.querySelector('#chat-log');

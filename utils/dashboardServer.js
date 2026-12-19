@@ -215,6 +215,16 @@ function createDashboardHandler({ password, getStatus, actions, secureCookies = 
       return;
     }
 
+    if (url.pathname === '/api/dashboard/actions/kitbot') {
+      if (typeof body.enabled !== 'boolean') {
+        sendJson(response, 400, { error: 'enabled must be a boolean.' });
+        return;
+      }
+      actions.setKitbotEnabled(body.enabled);
+      sendJson(response, 200, { ok: true, enabled: body.enabled });
+      return;
+    }
+
     if (url.pathname === '/api/dashboard/actions/move') {
       if (!['forward', 'back', 'left', 'right', 'jump'].includes(body.direction)) {
         sendJson(response, 400, { error: 'Choose a valid movement direction.' });

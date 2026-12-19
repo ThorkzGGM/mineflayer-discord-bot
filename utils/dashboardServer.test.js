@@ -19,6 +19,7 @@ async function createServer() {
       move: (direction) => calls.push(['move', direction]),
       stopMovement: () => calls.push(['stop']),
       interact: async () => calls.push(['interact']),
+      setKitbotEnabled: (enabled) => calls.push(['kitbot', enabled]),
     },
   });
   const server = http.createServer(handler);
@@ -111,6 +112,12 @@ test('requires a password and protects dashboard status and actions', async (t) 
     body: '{}',
   });
   assert.equal(interactResponse.status, 200);
+  const kitbotResponse = await fetch(`${server.baseUrl}/api/dashboard/actions/kitbot`, {
+    method: 'POST',
+    headers: { Cookie: cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: false }),
+  });
+  assert.equal(kitbotResponse.status, 200);
   const stopResponse = await fetch(`${server.baseUrl}/api/dashboard/actions/stop`, {
     method: 'POST',
     headers: { Cookie: cookie, 'Content-Type': 'application/json' },
@@ -123,6 +130,7 @@ test('requires a password and protects dashboard status and actions', async (t) 
     ['silent', true],
     ['move', 'forward'],
     ['interact'],
+    ['kitbot', false],
     ['stop'],
   ]);
 });
