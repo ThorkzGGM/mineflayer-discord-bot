@@ -11,8 +11,10 @@ const wrapCommand = require('./utils/wrapCommand.js');
 const createAutoAuth = require('./utils/autoAuth.js');
 const attachAutoWake = require('./utils/autoWake.js');
 const createReconnectBackoff = require('./utils/reconnectBackoff.js');
+const createDashboardHandler = require('./utils/dashboardServer.js');
 
 let bot;
+let dashboardCommands = {};
 const getNextReconnectDelay = createReconnectBackoff();
 
 const {
@@ -28,12 +30,19 @@ const {
   can_run_commands,
   show_coordinates,
   minecraftPassword,
+  dashboardPassword,
   announcementMessage,
   announcementInterval,
 } = require('./config.js');
 
+let silentMode = !can_send_messages;
+
 if (!token) {
   throw new Error('Set DISCORD_TOKEN before starting the bot.');
+}
+
+if (!dashboardPassword) {
+  throw new Error('Set DASHBOARD_PASSWORD before starting the bot.');
 }
 
 if (!webhook) {
@@ -53,9 +62,10 @@ function initialize() {
 
   bot.config = {
     is_busy: false,
-    can_send_messages: can_send_messages,
+    can_send_messages: !silentMode,
     can_run_commands: can_run_commands,
     guarding: false,
+    guard_size: 10,
     show_coordinates: show_coordinates,
     managers: managers || [],
     prefix: prefix || '$',
@@ -116,7 +126,7 @@ function initialize() {
     };
 
     comms = commander(bot);
-    comms.set();
+    dashboardCommands = comms.set();
     clearAutoWake = attachAutoWake(bot);
 
     announcementTimer = setInterval(() => {
@@ -192,15 +202,61 @@ function formatMinecraftDiagnostic(value) {
 
 initialize();
 
-const healthServer = http.createServer((request, response) => {
-  if (request.url === '/health') {
-    response.writeHead(200, { 'Content-Type': 'text/plain' });
-    response.end('ok');
-    return;
-  }
+const dashboardHandler = createDashboardHandler({
+  password: dashboardPassword,
+  secureCookies: process.env.NODE_ENV !== 'development',
+  getStatus: () => ({
+    connected: Boolean(bot?.entity),
+    username: bot?.username || username,
+    server: `${host}${bot?.game?.dimension ? ` (${bot.game.dimension})` : ''}`,
+    health: bot?.entity && Number.isFinite(bot.health) ? bot.health : null,
+    players: bot?.players ? Object.keys(bot.players).length : 0,
+    busy: Boolean(bot?.config?.is_busy),
+    guarding: Boolean(bot?.config?.guarding),
+    guardSize: bot?.config?.guard_size ?? 10,
+    silent: silentMode,
+  }),
+  actions: {
+    say: (message) => {
+      if (!bot?.entity) {
+        throw Object.assign(new Error('The Minecraft bot is not connected.'), { statusCode: 503 });
+      }
+      if (!bot.config.can_send_messages) {
+        throw Object.assign(new Error('Disable silent mode before sending a message.'), { statusCode: 409 });
+      }
+      if (!bot.config.can_run_commands && message.startsWith('/')) {
+        throw Object.assign(new Error('Minecraft commands are disabled.'), { statusCode: 403 });
+      }
+      bot.chat(message);
+    },
+    setSilent: (enabled) => {
+      silentMode = enabled;
+      if (bot) {
+        bot.config.can_send_messages = !enabled;
+      }
+    },
+    setGuard: (enabled, size = 10) => {
+      if (!bot?.entity || !dashboardCommands.guard) {
+        throw Object.assign(new Error('The Minecraft bot is not connected.'), { statusCode: 503 });
+      }
+      if (enabled && bot.config.guarding && bot.config.guard_size !== size) {
+        dashboardCommands.guard.execute(bot, 'dashboard', ['off']);
+      } else if (enabled === bot.config.guarding) {
+        return;
+      }
+      dashboardCommands.guard.execute(bot, 'dashboard', [enabled ? 'on' : 'off', String(size)]);
+    },
+  },
+});
 
-  response.writeHead(404);
-  response.end();
+const healthServer = http.createServer((request, response) => {
+  Promise.resolve(dashboardHandler(request, response)).catch((error) => {
+    console.error('Dashboard request failed:', error);
+    if (!response.headersSent) {
+      response.writeHead(500);
+      response.end();
+    }
+  });
 });
 
 healthServer.listen(Number(process.env.PORT) || 3000, '0.0.0.0', () => {

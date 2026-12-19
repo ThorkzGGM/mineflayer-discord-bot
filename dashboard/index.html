@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111827">
+    <title>Bot Dashboard</title>
+    <link rel="stylesheet" href="/dashboard/styles.css">
+    <script src="/dashboard/app.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">MINEFLAYER CONTROL</p>
+          <h1>Bot dashboard</h1>
+        </div>
+        <button id="logout-button" class="button button-muted hidden" type="button">Log out</button>
+      </header>
+
+      <section id="login-panel" class="panel login-panel">
+        <h2>Sign in</h2>
+        <p>Enter the dashboard password configured for this service.</p>
+        <form id="login-form">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+          <button class="button button-primary" type="submit">Unlock dashboard</button>
+        </form>
+      </section>
+
+      <section id="dashboard-panel" class="hidden">
+        <div class="panel status-panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">LIVE STATUS</p>
+              <h2 id="bot-name">Bot</h2>
+            </div>
+            <span id="connection-status" class="status-badge">Loading</span>
+          </div>
+          <dl class="status-grid">
+            <div><dt>Server</dt><dd id="server-address">-</dd></div>
+            <div><dt>Health</dt><dd id="health-value">-</dd></div>
+            <div><dt>Players online</dt><dd id="player-count">-</dd></div>
+            <div><dt>Bot activity</dt><dd id="busy-state">-</dd></div>
+          </dl>
+          <p id="last-updated" class="muted">Waiting for status…</p>
+        </div>
+
+        <div class="control-grid">
+          <section class="panel">
+            <p class="eyebrow">CHAT</p>
+            <h2>Send a message</h2>
+            <form id="say-form">
+              <label for="message">Message (up to 256 characters)</label>
+              <textarea id="message" name="message" maxlength="256" rows="3" required></textarea>
+              <button class="button button-primary" type="submit">Send message</button>
+            </form>
+          </section>
+
+          <section class="panel">
+            <p class="eyebrow">BOT CONTROLS</p>
+            <h2>Management</h2>
+            <label class="toggle-row" for="silent-toggle">
+              <span><strong>Silent mode</strong><small>Prevent the bot from sending normal chat messages.</small></span>
+              <input id="silent-toggle" type="checkbox">
+            </label>
+            <form id="guard-form">
+              <label class="toggle-row" for="guard-toggle">
+                <span><strong>Guard mode</strong><small>Attack players and hostile mobs in range.</small></span>
+                <input id="guard-toggle" type="checkbox">
+              </label>
+              <label for="guard-size">Guard radius</label>
+              <input id="guard-size" type="number" min="1" max="100" value="10">
+              <button id="guard-save" class="button button-muted" type="submit">Apply guard settings</button>
+            </form>
+          </section>
+        </div>
+      </section>
+      <p id="notice" class="notice" role="status" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

@@ -10,6 +10,8 @@ services:
         sync: false
       - key: DISCORD_CLIENT_ID
         sync: false
+      - key: DASHBOARD_PASSWORD
+        sync: false
       - key: MINECRAFT_PASSWORD
         sync: false
       - key: MINECRAFT_USERNAME

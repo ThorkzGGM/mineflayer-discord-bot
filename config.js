@@ -56,6 +56,7 @@ module.exports = {
 	auth: getValue('MINECRAFT_AUTH', localSettings.auth || 'offline'),
 	minecraftPassword: getValue('MINECRAFT_PASSWORD', localSettings.minecraftPassword),
 	token: getValue('DISCORD_TOKEN', getValue('DISCORD_BOT_TOKEN', localSettings.token)),
+	dashboardPassword: getValue('DASHBOARD_PASSWORD', localSettings.dashboardPassword),
 	clientId: getValue('DISCORD_CLIENT_ID', localSettings.clientId),
 	managers: Array.isArray(managerValue) ? managerValue : managerValue.split(',').map((name) => name.trim()).filter(Boolean),
 	prefix: getValue('COMMAND_PREFIX', localSettings.prefix || '$'),

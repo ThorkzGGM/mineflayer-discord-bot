@@ -9,10 +9,17 @@ module.exports = function (bot) {
   return {
     set: () => {
       let files = globSync('./modules/**/*.js');
+      const dashboardCommands = {};
       files.forEach((file) => {
-        commands.push(module.require(path.join(__dirname, file))(bot));
+        const command = module.require(path.join(__dirname, file))(bot);
+        if (command.dashboardOnly) {
+          dashboardCommands[command.name] = command;
+          return;
+        }
+        commands.push(command);
       });
       console.log('Loaded minecraft commands: ' + commands.map((c) => `\x1b[38;5;208m${c.name}\x1b[0m`).join(', '));
+      return dashboardCommands;
     },
 
     run: (player, input) => {

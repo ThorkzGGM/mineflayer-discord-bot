@@ -25,24 +25,15 @@ module.exports = function (bot) {
       max: new Vec3(botPos.x + size, botPos.y + size, botPos.z + size),
     };
     bot.config.guarding = true;
+    bot.config.guard_size = size;
     guardedEntities.clear();
     bot.on('physicTick', guard);
   }
 
   function stopGuarding() {
-    if (bot.config.guarding) {
-      bot.removeListener('physicTick', guard);
-    }
+    const wasGuarding = bot.config.guarding;
     bot.config.guarding = false;
-    guardedArea = null;
-    isFighting = false;
-    bot.swordpvp.stop();
-    guardedEntities.clear();
-    bot.chat('No longer guarding.');
-  }
-
-  function stopGuarding() {
-    bot.config.guarding = false;
+    bot.config.guard_size = 10;
     guardedArea = null;
     isFighting = false;
     bot.removeListener('physicTick', guard);
@@ -51,7 +42,9 @@ module.exports = function (bot) {
     if (bot.pathfinder.isMoving()) bot.pathfinder.stop();
 
     guardedEntities.clear();
-    bot.chat('No longer guarding.');
+    if (wasGuarding) {
+      bot.chat('No longer guarding.');
+    }
   }
 
   async function equipShield() {
@@ -140,6 +133,7 @@ module.exports = function (bot) {
 
   return {
     name: 'guard',
+    dashboardOnly: true,
     busy: true,
     cooldown: 10,
     manager: true,
