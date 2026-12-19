@@ -6,7 +6,7 @@ const { readStorageKits } = require('../utils/storageKits.js');
 const attachKitDelivery = require('../utils/kitDelivery.js');
 const isWithinWalkRange = require('../utils/storagePath.js');
 
-const MAX_STORAGE_WALK_DISTANCE = 255;
+const MAX_STORAGE_WALK_DISTANCE = 25555555;
 
 /**
  * @param {mineflayer.Bot} bot
