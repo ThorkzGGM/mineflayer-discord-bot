@@ -9,9 +9,17 @@ const http = require('node:http');
 const path = require('node:path');
 const wrapCommand = require('./utils/wrapCommand.js');
 const createAutoAuth = require('./utils/autoAuth.js');
+const attachAutoWake = require('./utils/autoWake.js');
 const createReconnectBackoff = require('./utils/reconnectBackoff.js');
+const createDashboardHandler = require('./utils/dashboardServer.js');
+const createDashboardMovement = require('./utils/dashboardMovement.js');
+const createChatHistory = require('./utils/chatHistory.js');
+const interactWithBlock = require('./utils/interactWithBlock.js');
 
 let bot;
+let dashboardCommands = {};
+const chatHistory = createChatHistory(200);
+const dashboardMovement = createDashboardMovement(() => bot);
 const getNextReconnectDelay = createReconnectBackoff();
 
 const {
@@ -27,12 +35,27 @@ const {
   can_run_commands,
   show_coordinates,
   minecraftPassword,
+  dashboardPassword,
   announcementMessage,
   announcementInterval,
 } = require('./config.js');
 
+let silentMode = !can_send_messages;
+
+function addChatLogEntry(sender, message, direction) {
+  chatHistory.add(sender, message, direction);
+}
+
 if (!token) {
   throw new Error('Set DISCORD_TOKEN before starting the bot.');
+}
+
+if (!dashboardPassword) {
+  throw new Error('Set DASHBOARD_PASSWORD before starting the bot.');
+}
+
+if (!webhook) {
+  console.warn('DISCORD_WEBHOOK_URL is not set; Minecraft chat relay to Discord is disabled.');
 }
 
 const attachAutoAuth = createAutoAuth({ password: minecraftPassword });
@@ -48,9 +71,10 @@ function initialize() {
 
   bot.config = {
     is_busy: false,
-    can_send_messages: can_send_messages,
+    can_send_messages: !silentMode,
     can_run_commands: can_run_commands,
     guarding: false,
+    guard_size: 10,
     show_coordinates: show_coordinates,
     managers: managers || [],
     prefix: prefix || '$',
@@ -67,6 +91,8 @@ function initialize() {
   bot.loadPlugin(pathfinder);
 
   function sendWebhook(message, sender) {
+    if (!bot.config.webhook) return;
+
     const webhook = new WebhookClient({
       url: bot.config.webhook,
     });
@@ -80,6 +106,7 @@ function initialize() {
 
   let comms = null;
   let announcementTimer;
+  let clearAutoWake = () => {};
 
   bot.once('spawn', () => {
     console.log(
@@ -96,6 +123,7 @@ function initialize() {
 
     bot.chat = function (message) {
       if (message.startsWith('/')) {
+        addChatLogEntry(bot.username || username, message, 'outgoing');
         return originalChat(message);
       }
 
@@ -104,11 +132,13 @@ function initialize() {
         return;
       }
 
+      addChatLogEntry(bot.username || username, message, 'outgoing');
       return originalChat(message);
     };
 
     comms = commander(bot);
-    comms.set();
+    dashboardCommands = comms.set();
+    clearAutoWake = attachAutoWake(bot);
 
     announcementTimer = setInterval(() => {
       bot.chat(announcementMessage);
@@ -118,6 +148,8 @@ function initialize() {
   const messageSenders = new Map();
 
   bot.on('chat', (username, message) => {
+    addChatLogEntry(username, message, 'incoming');
+
     if (comms) {
       comms.run(username, message);
     }
@@ -151,7 +183,9 @@ function initialize() {
   });
 
   bot.on('end', (reason) => {
+    dashboardMovement.stop();
     clearInterval(announcementTimer);
+    clearAutoWake();
     clearAuthTimers();
     const detail = formatMinecraftDiagnostic(reason);
     const connectionDuration = connectedAt === null ? 0 : Date.now() - connectedAt;
@@ -182,15 +216,67 @@ function formatMinecraftDiagnostic(value) {
 
 initialize();
 
-const healthServer = http.createServer((request, response) => {
-  if (request.url === '/health') {
-    response.writeHead(200, { 'Content-Type': 'text/plain' });
-    response.end('ok');
-    return;
-  }
+const dashboardHandler = createDashboardHandler({
+  password: dashboardPassword,
+  secureCookies: process.env.NODE_ENV !== 'development',
+  getStatus: () => ({
+    connected: Boolean(bot?.entity),
+    username: bot?.username || username,
+    server: `${host}${bot?.game?.dimension ? ` (${bot.game.dimension})` : ''}`,
+    health: bot?.entity && Number.isFinite(bot.health) ? bot.health : null,
+    players: bot?.players ? Object.keys(bot.players).length : 0,
+    busy: Boolean(bot?.config?.is_busy),
+    guarding: Boolean(bot?.config?.guarding),
+    guardSize: bot?.config?.guard_size ?? 10,
+    silent: silentMode,
+  }),
+  actions: {
+    say: (message) => {
+      if (!bot?.entity) {
+        throw Object.assign(new Error('The Minecraft bot is not connected.'), { statusCode: 503 });
+      }
+      if (!bot.config.can_send_messages) {
+        throw Object.assign(new Error('Disable silent mode before sending a message.'), { statusCode: 409 });
+      }
+      if (!bot.config.can_run_commands && message.startsWith('/')) {
+        throw Object.assign(new Error('Minecraft commands are disabled.'), { statusCode: 403 });
+      }
+      bot.chat(message);
+    },
+    setSilent: (enabled) => {
+      silentMode = enabled;
+      if (bot) {
+        bot.config.can_send_messages = !enabled;
+      }
+    },
+    setGuard: (enabled, size = 10) => {
+      if (!bot?.entity || !dashboardCommands.guard) {
+        throw Object.assign(new Error('The Minecraft bot is not connected.'), { statusCode: 503 });
+      }
+      if (enabled && bot.config.guarding && bot.config.guard_size !== size) {
+        dashboardCommands.guard.execute(bot, 'dashboard', ['off']);
+      } else if (enabled === bot.config.guarding) {
+        return;
+      }
+      dashboardCommands.guard.execute(bot, 'dashboard', [enabled ? 'on' : 'off', String(size)]);
+    },
+    getChatLog: () => chatHistory.getAll(),
+    move: (direction) => {
+      dashboardMovement.move(direction);
+    },
+    stopMovement: () => dashboardMovement.stop(),
+    interact: () => interactWithBlock(bot),
+  },
+});
 
-  response.writeHead(404);
-  response.end();
+const healthServer = http.createServer((request, response) => {
+  Promise.resolve(dashboardHandler(request, response)).catch((error) => {
+    console.error('Dashboard request failed:', error);
+    if (!response.headersSent) {
+      response.writeHead(500);
+      response.end();
+    }
+  });
 });
 
 healthServer.listen(Number(process.env.PORT) || 3000, '0.0.0.0', () => {
