@@ -74,16 +74,20 @@ Control your bot using Discord slash commands or in-game commands.
 
 ### Delivery Command
 
-- The bot has a [delivery command](modules/kit.js) used in mostly anarchy server.
-- You can configure the chest positions in [data/storage](data/storage).
+- The bot has a [delivery command](modules/kit.js) used in mostly anarchy server. Use `!kits` (or your configured command prefix followed by `kits`) to receive the available kit names in a private message, then request one with `!kit <name>`.
+- Configure each kit name and its storage chest coordinates in [data/storage.json](data/storage.json). A kit can have multiple chest positions; the bot chooses one at random.
 - You must make sure the bot has a bed near the chests so it can access them once it spawns.
 
   ```json
-  [
-    { "x": 6, "y": -60, "z": -6 },
-    { "x": 5, "y": -60, "z": -6 },
-    { "x": 4, "y": -60, "z": -6 },
-    { "x": 3, "y": -60, "z": -6 },
-    { "x": 2, "y": -60, "z": -6 }
-  ]
+  {
+    "Starter": [
+      { "x": 6, "y": -60, "z": -6 },
+      { "x": 5, "y": -60, "z": -6 }
+    ],
+    "PvP": [
+      { "x": 4, "y": -60, "z": -6 },
+      { "x": 3, "y": -60, "z": -6 },
+      { "x": 2, "y": -60, "z": -6 }
+    ]
+  }
   ```

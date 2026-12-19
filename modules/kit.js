@@ -1,8 +1,8 @@
 const mineflayer = require('mineflayer');
 const { Vec3 } = require('vec3');
 const { GoalNear } = require('mineflayer-pathfinder').goals;
-const fs = require('fs');
 const path = require('path');
+const { readStorageKits } = require('../utils/storageKits.js');
 
 /**
  * @param {mineflayer.Bot} bot
@@ -26,18 +26,35 @@ module.exports = function (bot) {
       }
 
       const storagePath = path.resolve(__dirname, '../data/storage.json');
-      const storageData = JSON.parse(fs.readFileSync(storagePath, 'utf8'));
+      let kits;
+      try {
+        kits = readStorageKits(storagePath);
+      } catch (err) {
+        console.error('Unable to read kits from storage.json:', err);
+        bot.chat(`/msg ${sender} I could not load the kit list. Please contact a manager.`);
+        return;
+      }
 
-      if (!Array.isArray(storageData) || storageData.length === 0) {
-        console.error('No storage positions found in storage.json');
+      const kitName = args.join(' ').trim();
+      const selectedKit = kitName
+        ? kits.find((kit) => kit.name.toLowerCase() === kitName.toLowerCase())
+        : kits.length === 1
+          ? kits[0]
+          : null;
+
+      if (!selectedKit) {
+        const prefix = bot.config.prefix || '$';
+        bot.chat(
+          `/msg ${sender} ${kitName ? `Unknown kit "${kitName}". ` : ''}Use ${prefix}kits to view options and ${prefix}kit <name> to request one.`,
+        );
         return;
       }
 
       bot.config.is_busy = true;
       let waitingForDeath = false;
 
-      const randomIndex = Math.floor(Math.random() * storageData.length);
-      const randomChest = storageData[randomIndex];
+      const randomIndex = Math.floor(Math.random() * selectedKit.coordinates.length);
+      const randomChest = selectedKit.coordinates[randomIndex];
       const chestPos = new Vec3(randomChest.x, randomChest.y, randomChest.z);
 
       try {
