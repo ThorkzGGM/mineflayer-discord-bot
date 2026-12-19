@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const kitsCommand = require('./kits.js');
+const kitsCommand = require('../modules/kits.js');
 
 test('privately messages the available kits to the requester', () => {
   const messages = [];
