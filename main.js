@@ -15,11 +15,13 @@ const createDashboardHandler = require('./utils/dashboardServer.js');
 const createDashboardMovement = require('./utils/dashboardMovement.js');
 const createChatHistory = require('./utils/chatHistory.js');
 const interactWithBlock = require('./utils/interactWithBlock.js');
+const createMinecraftLifecycle = require('./utils/minecraftLifecycle.js');
 
 let bot;
+let minecraftLifecycle;
 let dashboardCommands = {};
 const chatHistory = createChatHistory(200);
-const dashboardMovement = createDashboardMovement(() => bot);
+const dashboardMovement = createDashboardMovement(() => minecraftLifecycle?.getBot());
 const getNextReconnectDelay = createReconnectBackoff();
 
 const {
@@ -84,6 +86,7 @@ function initialize() {
   const clearAuthTimers = attachAutoAuth(bot);
   bot.once('login', () => {
     connectedAt = Date.now();
+    bot.connectedAt = connectedAt;
   });
 
   bot.sendWebhook = sendWebhook;
@@ -188,15 +191,14 @@ function initialize() {
     clearAutoWake();
     clearAuthTimers();
     const detail = formatMinecraftDiagnostic(reason);
-    const connectionDuration = connectedAt === null ? 0 : Date.now() - connectedAt;
-    const delay = getNextReconnectDelay(connectionDuration);
-    console.warn(
-      `Minecraft disconnected: ${detail}. Reconnecting in ${delay / 1000}s (maximum backoff 60s).`,
-    );
-    setTimeout(() => {
-      initialize();
-    }, delay);
+    if (minecraftLifecycle.isEnabled()) {
+      console.warn(`Minecraft disconnected: ${detail}. Scheduling reconnect.`);
+    } else {
+      console.log(`Minecraft bot disabled from dashboard: ${detail}`);
+    }
   });
+
+  return bot;
 }
 
 function formatMinecraftDiagnostic(value) {
@@ -214,58 +216,74 @@ function formatMinecraftDiagnostic(value) {
   return detail.slice(0, 1000);
 }
 
-initialize();
+minecraftLifecycle = createMinecraftLifecycle({
+  connect: initialize,
+  reconnectDelay: (endedBot) => getNextReconnectDelay(endedBot.connectedAt ? Date.now() - endedBot.connectedAt : 0),
+  onReconnectScheduled: (_endedBot, delay) => {
+    console.warn(`Reconnecting in ${delay / 1000}s (maximum backoff 60s).`);
+  },
+  onDisable: () => dashboardMovement.stop(),
+});
+minecraftLifecycle.start();
 
 const dashboardHandler = createDashboardHandler({
   password: dashboardPassword,
   secureCookies: process.env.NODE_ENV !== 'development',
-  getStatus: () => ({
-    connected: Boolean(bot?.entity),
-    username: bot?.username || username,
-    server: `${host}${bot?.game?.dimension ? ` (${bot.game.dimension})` : ''}`,
-    health: bot?.entity && Number.isFinite(bot.health) ? bot.health : null,
-    players: bot?.players ? Object.keys(bot.players).length : 0,
-    busy: Boolean(bot?.config?.is_busy),
-    guarding: Boolean(bot?.config?.guarding),
-    guardSize: bot?.config?.guard_size ?? 10,
-    silent: silentMode,
-  }),
+  getStatus: () => {
+    const activeBot = minecraftLifecycle.getBot();
+    return {
+      enabled: minecraftLifecycle.isEnabled(),
+      connected: Boolean(activeBot?.entity),
+      username: activeBot?.username || username,
+      server: `${host}${activeBot?.game?.dimension ? ` (${activeBot.game.dimension})` : ''}`,
+      health: activeBot?.entity && Number.isFinite(activeBot.health) ? activeBot.health : null,
+      players: activeBot?.players ? Object.keys(activeBot.players).length : 0,
+      busy: Boolean(activeBot?.config?.is_busy),
+      guarding: Boolean(activeBot?.config?.guarding),
+      guardSize: activeBot?.config?.guard_size ?? 10,
+      silent: silentMode,
+    };
+  },
   actions: {
     say: (message) => {
-      if (!bot?.entity) {
+      const activeBot = minecraftLifecycle.getBot();
+      if (!activeBot?.entity) {
         throw Object.assign(new Error('The Minecraft bot is not connected.'), { statusCode: 503 });
       }
-      if (!bot.config.can_send_messages) {
+      if (!activeBot.config.can_send_messages) {
         throw Object.assign(new Error('Disable silent mode before sending a message.'), { statusCode: 409 });
       }
-      if (!bot.config.can_run_commands && message.startsWith('/')) {
+      if (!activeBot.config.can_run_commands && message.startsWith('/')) {
         throw Object.assign(new Error('Minecraft commands are disabled.'), { statusCode: 403 });
       }
-      bot.chat(message);
+      activeBot.chat(message);
     },
     setSilent: (enabled) => {
       silentMode = enabled;
-      if (bot) {
-        bot.config.can_send_messages = !enabled;
+      const activeBot = minecraftLifecycle.getBot();
+      if (activeBot) {
+        activeBot.config.can_send_messages = !enabled;
       }
     },
     setGuard: (enabled, size = 10) => {
-      if (!bot?.entity || !dashboardCommands.guard) {
+      const activeBot = minecraftLifecycle.getBot();
+      if (!activeBot?.entity || !dashboardCommands.guard) {
         throw Object.assign(new Error('The Minecraft bot is not connected.'), { statusCode: 503 });
       }
-      if (enabled && bot.config.guarding && bot.config.guard_size !== size) {
-        dashboardCommands.guard.execute(bot, 'dashboard', ['off']);
-      } else if (enabled === bot.config.guarding) {
+      if (enabled && activeBot.config.guarding && activeBot.config.guard_size !== size) {
+        dashboardCommands.guard.execute(activeBot, 'dashboard', ['off']);
+      } else if (enabled === activeBot.config.guarding) {
         return;
       }
-      dashboardCommands.guard.execute(bot, 'dashboard', [enabled ? 'on' : 'off', String(size)]);
+      dashboardCommands.guard.execute(activeBot, 'dashboard', [enabled ? 'on' : 'off', String(size)]);
     },
     getChatLog: () => chatHistory.getAll(),
     move: (direction) => {
       dashboardMovement.move(direction);
     },
     stopMovement: () => dashboardMovement.stop(),
-    interact: () => interactWithBlock(bot),
+    interact: () => interactWithBlock(minecraftLifecycle.getBot()),
+    setKitbotEnabled: (enabled) => minecraftLifecycle.setEnabled(enabled),
   },
 });
 
