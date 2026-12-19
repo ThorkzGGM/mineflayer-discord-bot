@@ -15,7 +15,7 @@ const createChatHistory = require('./utils/chatHistory.js');
 const interactWithBlock = require('./utils/interactWithBlock.js');
 
 let bot = null;
-let enabled = true;          // dashboard enable/disable state
+let enabled = true; // dashboard enable/disable state
 let dashboardCommands = {};
 const chatHistory = createChatHistory(200);
 const dashboardMovement = createDashboardMovement(() => bot);
@@ -183,7 +183,7 @@ function initialize() {
     clearInterval(announcementTimer);
     clearAuthTimers();
     console.log(`Minecraft disconnected: ${formatMinecraftDiagnostic(reason)}`);
-    bot = null; // clear reference so dashboard knows it's offline
+    bot = null;
   });
 
   return bot;
@@ -209,7 +209,6 @@ function setKitbotEnabled(value) {
   enabled = Boolean(value);
 
   if (!enabled) {
-    // Turn off → quit if connected
     if (bot) {
       bot.quit('Disabled from dashboard');
       bot = null;
@@ -219,7 +218,6 @@ function setKitbotEnabled(value) {
     return;
   }
 
-  // Turn on → connect only if not already connected
   if (!bot) {
     console.log('Minecraft bot enabled from dashboard — connecting…');
     initialize();
@@ -239,7 +237,7 @@ const dashboardHandler = createDashboardHandler({
       enabled,
       connected: Boolean(bot?.entity),
       username: bot?.username || username,
-      server: `\( {host} \){bot?.game?.dimension ? ` (${bot.game.dimension})` : ''}`,
+      server: host + (bot?.game?.dimension ? ` (${bot.game.dimension})` : ''),
       health: bot?.entity && Number.isFinite(bot.health) ? bot.health : null,
       players: bot?.players ? Object.keys(bot.players).length : 0,
       busy: Boolean(bot?.config?.is_busy),
@@ -284,7 +282,7 @@ const dashboardHandler = createDashboardHandler({
     },
     stopMovement: () => dashboardMovement.stop(),
     interact: () => interactWithBlock(bot),
-    setKitbotEnabled,   // ← dashboard enable/disable (kept)
+    setKitbotEnabled,
   },
 });
 
