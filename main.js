@@ -253,17 +253,16 @@ const dashboardHandler = createDashboardHandler({
   password: dashboardPassword,
   secureCookies: process.env.NODE_ENV !== 'development',
   getStatus: () => {
-  const activeBot = minecraftLifecycle.getBot();
   return {
-    enabled: minecraftLifecycle.isEnabled(),
-    connected: Boolean(activeBot?.entity),
-    username: activeBot?.username || username,
-    server: `\( {host} \){activeBot?.game?.dimension ? ` (${activeBot.game.dimension})` : ''}`,
-    health: activeBot?.entity && Number.isFinite(activeBot.health) ? activeBot.health : null,
-    players: activeBot?.players ? Object.keys(activeBot.players).length : 0,
-    busy: Boolean(activeBot?.config?.is_busy),
-    guarding: Boolean(activeBot?.config?.guarding),
-    guardSize: activeBot?.config?.guard_size ?? 10,
+    enabled,
+    connected: Boolean(bot?.entity),
+    username: bot?.username || username,
+    server: host + (bot?.game?.dimension ? ` (${bot.game.dimension})` : ''),
+    health: bot?.entity && Number.isFinite(bot.health) ? bot.health : null,
+    players: bot?.players ? Object.keys(bot.players).length : 0,
+    busy: Boolean(bot?.config?.is_busy),
+    guarding: Boolean(bot?.config?.guarding),
+    guardSize: bot?.config?.guard_size ?? 10,
     silent: silentMode,
   };
 },
