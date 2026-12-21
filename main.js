@@ -38,9 +38,27 @@ const {
   show_coordinates,
   minecraftPassword,
   dashboardPassword,
-  announcementMessage,
-  announcementInterval,
 } = require('./config.js');
+
+// Load rotating announcement messages from message.json
+const messagesPath = path.join(__dirname, 'message.json');
+let announcementMessages = [];
+try {
+  const raw = fs.readFileSync(messagesPath, 'utf8');
+  const parsed = JSON.parse(raw);
+  if (Array.isArray(parsed) && parsed.length > 0) {
+    announcementMessages = parsed.filter((m) => typeof m === 'string' && m.trim().length > 0);
+  }
+} catch (err) {
+  console.warn('Could not load message.json; announcements disabled:', err.message);
+}
+
+if (announcementMessages.length === 0) {
+  console.warn('No messages found in message.json; announcements will be skipped.');
+}
+
+const ANNOUNCEMENT_INTERVAL_MS = 2 * 60 * 1000; // every 2 minutes
+let announcementIndex = 0;
 
 let silentMode = !can_send_messages;
 
@@ -143,9 +161,14 @@ function initialize() {
     dashboardCommands = comms.set();
     clearAutoWake = attachAutoWake(bot);
 
-    announcementTimer = setInterval(() => {
-      bot.chat(announcementMessage);
-    }, announcementInterval);
+    // Rotate through messages from message.json every 2 minutes
+    if (announcementMessages.length > 0) {
+      announcementTimer = setInterval(() => {
+        const message = announcementMessages[announcementIndex];
+        announcementIndex = (announcementIndex + 1) % announcementMessages.length;
+        bot.chat(message);
+      }, ANNOUNCEMENT_INTERVAL_MS);
+    }
   });
 
   const messageSenders = new Map();
@@ -235,7 +258,7 @@ const dashboardHandler = createDashboardHandler({
       enabled: minecraftLifecycle.isEnabled(),
       connected: Boolean(activeBot?.entity),
       username: activeBot?.username || username,
-      server: `${host}${activeBot?.game?.dimension ? ` (${activeBot.game.dimension})` : ''}`,
+      server: `\( {host} \){activeBot?.game?.dimension ? ` (${activeBot.game.dimension})` : ''}`,
       health: activeBot?.entity && Number.isFinite(activeBot.health) ? activeBot.health : null,
       players: activeBot?.players ? Object.keys(activeBot.players).length : 0,
       busy: Boolean(activeBot?.config?.is_busy),
