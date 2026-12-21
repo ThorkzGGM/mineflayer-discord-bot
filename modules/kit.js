@@ -7,6 +7,29 @@ const { readStorageKits } = require('../utils/storageKits.js');
 /**
  * @param {mineflayer.Bot} bot
  */
+
+async function openChest(bot, pos) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    bot.pathfinder.setGoal(null);
+    bot.clearControlStates();
+    if (bot.currentWindow) bot.closeWindow(bot.currentWindow);
+    await bot.waitForTicks(20);
+
+    const block = bot.blockAt(pos);
+    if (!block || !block.name.endsWith('chest')) {
+      throw new Error(`Expected a chest, found ${block?.name}`);
+    }
+    await bot.lookAt(pos.offset(0.5, 0.5, 0.5), true);
+
+    try {
+      return await bot.openContainer(block);
+    } catch (err) {
+      console.warn(`Open attempt ${attempt} failed: ${err.message}`);
+      if (attempt === 3) throw err;
+    }
+  }
+}
+
 module.exports = function (bot) {
   return {
     name: 'kit',
@@ -65,8 +88,8 @@ module.exports = function (bot) {
           throw new Error(`Chest not found at ${chestPos}`);
         }
 
-        const chest = await bot.openContainer(chestBlock);
-
+        const chest = await openChest(bot, chestPos);
+        
         try {
           const boxTypes = [
             'shulker_box',
