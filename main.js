@@ -253,20 +253,20 @@ const dashboardHandler = createDashboardHandler({
   password: dashboardPassword,
   secureCookies: process.env.NODE_ENV !== 'development',
   getStatus: () => {
-    const activeBot = minecraftLifecycle.getBot();
-    return {
-      enabled: minecraftLifecycle.isEnabled(),
-      connected: Boolean(activeBot?.entity),
-      username: activeBot?.username || username,
-      server: `\( {host} \){activeBot?.game?.dimension ? ` (${activeBot.game.dimension})` : ''}`,
-      health: activeBot?.entity && Number.isFinite(activeBot.health) ? activeBot.health : null,
-      players: activeBot?.players ? Object.keys(activeBot.players).length : 0,
-      busy: Boolean(activeBot?.config?.is_busy),
-      guarding: Boolean(activeBot?.config?.guarding),
-      guardSize: activeBot?.config?.guard_size ?? 10,
-      silent: silentMode,
-    };
-  },
+  const activeBot = minecraftLifecycle.getBot();
+  return {
+    enabled: minecraftLifecycle.isEnabled(),
+    connected: Boolean(activeBot?.entity),
+    username: activeBot?.username || username,
+    server: `\( {host} \){activeBot?.game?.dimension ? ` (${activeBot.game.dimension})` : ''}`,
+    health: activeBot?.entity && Number.isFinite(activeBot.health) ? activeBot.health : null,
+    players: activeBot?.players ? Object.keys(activeBot.players).length : 0,
+    busy: Boolean(activeBot?.config?.is_busy),
+    guarding: Boolean(activeBot?.config?.guarding),
+    guardSize: activeBot?.config?.guard_size ?? 10,
+    silent: silentMode,
+  };
+},
   actions: {
     say: (message) => {
       const activeBot = minecraftLifecycle.getBot();
