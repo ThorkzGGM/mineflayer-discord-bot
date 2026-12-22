@@ -4,10 +4,14 @@ const { GoalNear } = require('mineflayer-pathfinder').goals;
 const path = require('path');
 const { readStorageKits } = require('../utils/storageKits.js');
 
+const TPA_TIMEOUT_MS = 30_000;
+
 /**
  * @param {mineflayer.Bot} bot
  */
 module.exports = function (bot) {
+  let SHOP_CLOSED = false;
+
   return {
     name: 'kit',
     busy: true,
@@ -18,8 +22,6 @@ module.exports = function (bot) {
      * @param {string[]} args
      */
     async execute(bot, sender, args) {
-      let SHOP_CLOSED = false;
-
       if (SHOP_CLOSED) {
         bot.chat('The shop is currently closed. Please try again later.');
         return;
@@ -51,13 +53,13 @@ module.exports = function (bot) {
       }
 
       bot.config.is_busy = true;
-      let waitingForDeath = false;
+      let waitingForTpa = false;
 
       const randomIndex = Math.floor(Math.random() * selectedKit.coordinates.length);
       const randomChest = selectedKit.coordinates[randomIndex];
       const chestPos = new Vec3(randomChest.x, randomChest.y, randomChest.z);
 
-      try {
+      const openChest = async () => {
         await bot.pathfinder.goto(new GoalNear(chestPos.x, chestPos.y, chestPos.z, 1));
 
         const chestBlock = bot.blockAt(chestPos);
@@ -65,31 +67,18 @@ module.exports = function (bot) {
           throw new Error(`Chest not found at ${chestPos}`);
         }
 
-        const chest = await bot.openContainer(chestBlock);
+        return bot.openContainer(chestBlock);
+      };
+
+      try {
+        const chest = await openChest();
+        let shulkerType;
 
         try {
-          const boxTypes = [
-            'shulker_box',
-            'white_shulker_box',
-            'light_gray_shulker_box',
-            'gray_shulker_box',
-            'black_shulker_box',
-            'brown_shulker_box',
-            'red_shulker_box',
-            'orange_shulker_box',
-            'yellow_shulker_box',
-            'lime_shulker_box',
-            'green_shulker_box',
-            'cyan_shulker_box',
-            'blue_shulker_box',
-            'purple_shulker_box',
-            'magenta_shulker_box',
-            'pink_shulker_box',
-          ];
+          // Matches shulker_box and every coloured variant
+          const shulker = chest.containerItems().find((item) => item.name.endsWith('shulker_box'));
 
-          const shulkerBoxes = chest.containerItems().filter((item) => boxTypes.includes(item.name));
-
-          if (shulkerBoxes.length === 0) {
+          if (!shulker) {
             console.error('No more shulkers found in storage.');
             bot.chat('I am out of stock please wait for a refill.');
             SHOP_CLOSED = true;
@@ -97,26 +86,64 @@ module.exports = function (bot) {
             return;
           }
 
-          console.log(`Found ${shulkerBoxes.length} shulker boxes in chest at ${chestPos}`);
-          await chest.withdraw(shulkerBoxes[0].type, null, 1);
+          shulkerType = shulker.type;
+          await chest.withdraw(shulkerType, null, 1);
         } finally {
           chest.close();
         }
 
-        bot.once('forcedMove', () => {
-          bot.chat('/kill');
-        });
+        let timeout;
 
-        bot.once('death', function onDeath() {
+        // Removes the timer and listeners so nothing fires later
+        const cleanup = () => {
+          clearTimeout(timeout);
+          bot.removeListener('forcedMove', onTeleport);
+          bot.removeListener('death', onDeath);
+          bot.removeListener('end', cleanup);
+        };
+
+        const onTeleport = () => {
+          clearTimeout(timeout); // accepted in time
+          bot.chat('/kill');
+        };
+
+        const onDeath = () => {
+          cleanup();
           bot.config.is_busy = false;
-        });
-        waitingForDeath = true;
+        };
+
+        const onTimeout = async () => {
+          cleanup();
+          bot.chat('/tpacancel'); // change if your server uses a different command
+          bot.chat(`/msg ${sender} You didn't accept my request in time!`);
+
+          // Put the shulker back so the next player doesn't get an extra one
+          try {
+            const returnChest = await openChest();
+            try {
+              await returnChest.deposit(shulkerType, null, 1);
+            } finally {
+              returnChest.close();
+            }
+          } catch (err) {
+            console.error(`Could not return the shulker to ${chestPos}:`, err);
+          } finally {
+            bot.config.is_busy = false;
+          }
+        };
+
+        bot.once('forcedMove', onTeleport);
+        bot.once('death', onDeath);
+        bot.once('end', cleanup);
+
         bot.chat(`/tpa ${sender}`);
+        timeout = setTimeout(onTimeout, TPA_TIMEOUT_MS);
+        waitingForTpa = true;
       } catch (err) {
         console.error(`Error reaching or interacting with chest at ${chestPos}:`, err);
         bot.chat('I could not reach or access the storage area. Please try again later.');
       } finally {
-        if (!waitingForDeath) {
+        if (!waitingForTpa) {
           bot.config.is_busy = false;
         }
       }
